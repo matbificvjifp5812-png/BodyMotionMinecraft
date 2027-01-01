@@ -351,7 +351,7 @@ class MainActivity : ComponentActivity() {
                                         lastCrouchAt = now
                                         lastActionText = if (crouching) "Sneak on" else "Sneak off"
                                     }
-                                    status.text = "Body control • $lastActionText • raise right=jump, left=mine";
+                                    status.text = "Body control • $lastActionText • raise right=attack" +\n                                        if (rightRaised && control != null) " • ${control.lastGestureStatus}" else "";
                                 } else {
                                     // Clear calibration and edge states when tracking is lost, so reacquisition is safe.
                                     neutralNoseX = Float.NaN
