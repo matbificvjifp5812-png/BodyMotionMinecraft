@@ -317,16 +317,8 @@ class MainActivity : ComponentActivity() {
                                     } else if (!rightRaised) {
                                         control?.clearPendingAttackTaps()
                                     }
-                                    if (!rightRaised && leftRaised && now - lastAttackAt > 520L) {
-                                        if (control != null) {
-                                            control.tapControl("attack")
-                                            lastActionText = "Left arm raised • attack"
-                                        } else {
-                                            lastActionText = "Left arm detected • enable Accessibility"
-                                        }
-                                        lastAttackAt = now
-                                    }
-
+                                    // The left arm is reserved for two-hand overhead movement;
+                                    // only the right arm triggers attack.
                                     // Right hand lowered across the waist => place/use selected block or item.
                                     val rightHandLowered = landmarks[16].y() > hipY + 0.08f
                                     // Place/use only on a deliberate high-to-low hand transition.
