@@ -305,7 +305,9 @@ class MainActivity : ComponentActivity() {
                                         lastActionText = "Swim / move forward"
                                     }
 
-                                    if (rightRaised && now - lastAttackAt > 300L) {
+                                    // Two raised hands are reserved for forward movement, not mining.
+                                    // A single raised right hand is the attack gesture.
+                                    if (rightRaised && !bothHandsOverhead && now - lastAttackAt > 300L) {
                                         if (control != null) {
                                             control.tapControl("attack")
                                             lastActionText = "Right arm raised • attack"
@@ -313,7 +315,7 @@ class MainActivity : ComponentActivity() {
                                             lastActionText = "Right arm detected • enable Accessibility"
                                         }
                                         lastAttackAt = now
-                                    } else if (!rightRaised) {
+                                    } else if (!rightRaised || bothHandsOverhead) {
                                         control?.clearPendingAttackTaps()
                                     }
                                     // The left arm is reserved for two-hand overhead movement;
