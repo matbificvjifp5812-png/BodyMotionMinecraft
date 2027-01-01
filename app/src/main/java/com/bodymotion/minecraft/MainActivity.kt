@@ -252,22 +252,7 @@ class MainActivity : ComponentActivity() {
                                     val noseX = landmarks[0].x() - shoulderX
                                     val noseY = landmarks[0].y() - shoulderY
 
-                                    // Crossed wrists at chest height act as an emergency pause gesture.
-                                    val leftWristX = landmarks[15].x()
-                                    val rightWristX = landmarks[16].x()
-                                    val wristsAtChest = landmarks[15].y() > shoulderY && landmarks[15].y() < hipY &&
-                                        landmarks[16].y() > shoulderY && landmarks[16].y() < hipY
-                                    val armsCrossed = wristsAtChest &&
-                                        ((leftWristX < rightWristX && landmarks[13].x() > landmarks[14].x()) ||
-                                         (leftWristX > rightWristX && landmarks[13].x() < landmarks[14].x()))
-                                    if (armsCrossed) {
-                                        controlsPaused = true
-                                        control?.clearPendingGestures()
-                                        pauseButton.text = "Resume body controls"
-                                        lastActionText = "PAUSED - uncross arms to resume"
-                                        status.text = "Emergency pause • no gesture commands sent"
-                                        return@runOnUiThread
-                                    }
+                                    // Emergency pause gesture removed: only the on-screen button pauses controls.
 
                                     if (controlsPaused) {
                                         status.text = "Body controls paused • tap Resume body controls"
