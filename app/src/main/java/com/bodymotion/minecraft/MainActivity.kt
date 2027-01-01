@@ -180,13 +180,22 @@ class MainActivity : ComponentActivity() {
                                         neutralNoseX = neutralNoseX * 0.96f + noseX * 0.04f
                                     }
 
-                                    // Right hand raised => jump. Left hand raised => attack / mine.
-                                    if (rightRaised && now - lastJumpAt > 850L) {
+                                    // Both hands overhead is reserved as a swim/forward-propel gesture.
+                                    // It takes priority over single-arm jump and mine gestures.
+                                    val bothHandsOverhead = rightRaised && leftRaised
+                                    if (bothHandsOverhead && now - lastMoveAt > 380L) {
+                                        control?.moveStick(0f, -0.095f)
+                                        lastMoveAt = now
+                                        lastActionText = "Swim / move forward"
+                                    }
+
+                                    // Single raised right hand => jump; single raised left hand => attack / mine.
+                                    if (!bothHandsOverhead && rightRaised && now - lastJumpAt > 850L) {
                                         control?.tapNormalized(0.925f, 0.38f)
                                         lastJumpAt = now
                                         lastActionText = "Jump"
                                     }
-                                    if (leftRaised && now - lastAttackAt > 520L) {
+                                    if (!bothHandsOverhead && leftRaised && now - lastAttackAt > 520L) {
                                         control?.tapNormalized(0.82f, 0.61f)
                                         lastAttackAt = now
                                         lastActionText = "Attack / mine"
