@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private var lastLookAt = 0L
     private var lastPlaceAt = 0L
     private var lastCrouchAt = 0L
+    private var crouchActive = false
     private var neutralNoseX = Float.NaN
     private var lastActionText = ""
 
@@ -154,9 +155,10 @@ class MainActivity : ComponentActivity() {
                                     val noseX = landmarks[0].x()
 
                                     // Step in place / lift either knee => walk forward with the left joystick.
-                                    val stepping = (landmarks[25].y() < landmarks[23].y() - 0.08f) ||
-                                        (landmarks[26].y() < landmarks[24].y() - 0.08f) ||
-                                        (ankleY < kneeY + 0.12f)
+                                    val leftKneeLift = landmarks[25].y() < landmarks[23].y() + 0.12f
+                                    val rightKneeLift = landmarks[26].y() < landmarks[24].y() + 0.12f
+                                    val stepping = (leftKneeLift || rightKneeLift) &&
+                                        kotlin.math.abs(landmarks[25].y() - landmarks[26].y()) > 0.045f
                                     // Leaning sideways steers left/right; a deeper lean gives a stronger stick offset.
                                     val leanX = (shoulderX - hipX).coerceIn(-0.18f, 0.18f)
                                     if (now - lastMoveAt > 360L && (stepping || kotlin.math.abs(leanX) > 0.055f)) {
@@ -198,12 +200,13 @@ class MainActivity : ComponentActivity() {
                                         lastActionText = "Place / use"
                                     }
 
-                                    // Bend knees / lower hips => toggle sneak with the crouch control.
+                                    // Toggle sneak only when entering or leaving a crouch; do not spam the toggle.
                                     val crouching = hipY > 0.53f && (kneeY - hipY) < 0.20f
-                                    if (crouching && now - lastCrouchAt > 1200L) {
+                                    if (crouching != crouchActive && now - lastCrouchAt > 450L) {
                                         control?.tapNormalized(0.73f, 0.84f)
+                                        crouchActive = crouching
                                         lastCrouchAt = now
-                                        lastActionText = "Sneak"
+                                        lastActionText = if (crouching) "Sneak on" else "Sneak off"
                                     }
                                     status.text = "Body control • $lastActionText • raise right=jump, left=mine";
                                 } else {
