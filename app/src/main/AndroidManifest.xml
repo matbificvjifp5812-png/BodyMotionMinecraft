@@ -6,6 +6,18 @@
         android:allowBackup="false"
         android:label="Body Motion for Minecraft"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <service
+            android:name=".BodyControlService"
+            android:label="Body Motion Minecraft touch control"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/body_control_service" />
+        </service>
         <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
