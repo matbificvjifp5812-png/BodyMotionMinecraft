@@ -17,15 +17,49 @@ class BodyControlService : AccessibilityService() {
         super.onDestroy()
     }
 
-    fun tapNormalized(x: Float, y: Float) {
-        val metrics = DisplayMetrics()
+    private fun metrics(): DisplayMetrics {
+        val result = DisplayMetrics()
         @Suppress("DEPRECATION")
-        (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+        (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(result)
+        return result
+    }
+
+    fun tapNormalized(x: Float, y: Float, duration: Long = 75L) {
+        val m = metrics()
+        val path = Path().apply { moveTo(m.widthPixels * x, m.heightPixels * y) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
+            .build()
+        dispatchGesture(gesture, null, null)
+    }
+
+    // Short joystick drag. The next pose frame renews the drag while the body keeps moving.
+    fun moveStick(dx: Float, dy: Float) {
+        val m = metrics()
+        val cx = m.widthPixels * 0.17f
+        val cy = m.heightPixels * 0.81f
         val path = Path().apply {
-            moveTo(metrics.widthPixels * x, metrics.heightPixels * y)
+            moveTo(cx, cy)
+            lineTo(cx + m.widthPixels * dx.coerceIn(-0.105f, 0.105f),
+                cy + m.heightPixels * dy.coerceIn(-0.105f, 0.105f))
         }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 90))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 260L))
+            .build()
+        dispatchGesture(gesture, null, null)
+    }
+
+    fun look(dx: Float, dy: Float) {
+        val m = metrics()
+        val cx = m.widthPixels * 0.72f
+        val cy = m.heightPixels * 0.50f
+        val path = Path().apply {
+            moveTo(cx, cy)
+            lineTo(cx + m.widthPixels * dx.coerceIn(-0.12f, 0.12f),
+                cy + m.heightPixels * dy.coerceIn(-0.10f, 0.10f))
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 180L))
             .build()
         dispatchGesture(gesture, null, null)
     }
