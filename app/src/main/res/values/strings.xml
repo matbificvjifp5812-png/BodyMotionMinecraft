@@ -1,4 +1,0 @@
-<resources>
-    <string name="app_name">Body Motion for Minecraft</string>
-    <string name="body_control_description">Uses detected raised-arm gestures to tap Minecraft's jump and attack touch controls while Body Motion is running.</string>
-</resources>
