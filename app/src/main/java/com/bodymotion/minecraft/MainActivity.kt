@@ -1,6 +1,9 @@
 package com.bodymotion.minecraft
 
 import android.Manifest
+import android.content.Intent
+import android.provider.Settings
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
@@ -39,6 +42,8 @@ class MainActivity : ComponentActivity() {
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
     private var landmarker: PoseLandmarker? = null
+    private var lastJumpAt = 0L
+    private var lastAttackAt = 0L
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startCamera() else status.text = "Camera permission is required."
@@ -75,8 +80,13 @@ class MainActivity : ComponentActivity() {
             text = "Float over Minecraft"
             setOnClickListener { enterFloatingMode() }
         }
+        val enableControl = Button(this).apply {
+            text = "Enable Minecraft touch control"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
         panel.addView(status)
         panel.addView(pip)
+        panel.addView(enableControl)
         val params = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)
         root.addView(panel, params)
         setContentView(root)
@@ -122,7 +132,24 @@ class MainActivity : ComponentActivity() {
                             val result = landmarker?.detectForVideo(mpImage, processing, System.currentTimeMillis())
                             if (result != null) runOnUiThread {
                                 overlay.setResult(result)
-                                status.text = if (result.landmarks().isNotEmpty()) "Body detected • Offline tracking active" else "Show your full body to the camera"
+                                val landmarks = result.landmarks().firstOrNull()
+                                if (landmarks != null) {
+                                    status.text = "Body detected • Offline tracking active" +
+                                        if (BodyControlService.instance == null) " • Enable touch control in Accessibility" else " • Gesture control ready"
+                                    val now = SystemClock.elapsedRealtime()
+                                    val leftRaised = landmarks[15].y() < landmarks[11].y() - 0.08f
+                                    val rightRaised = landmarks[16].y() < landmarks[12].y() - 0.08f
+                                    if (rightRaised && now - lastJumpAt > 1400L) {
+                                        BodyControlService.instance?.tapNormalized(0.925f, 0.38f)
+                                        lastJumpAt = now
+                                    }
+                                    if (leftRaised && now - lastAttackAt > 1400L) {
+                                        BodyControlService.instance?.tapNormalized(0.82f, 0.61f)
+                                        lastAttackAt = now
+                                    }
+                                } else {
+                                    status.text = "Show your full body to the camera"
+                                }
                             }
                         }
                     } catch (e: Exception) {
