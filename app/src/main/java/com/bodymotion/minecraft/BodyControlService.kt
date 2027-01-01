@@ -116,6 +116,14 @@ class BodyControlService : AccessibilityService() {
         gestureQueue.clear()
     }
 
+    // When the right arm is lowered, discard attack taps that have not started.
+    fun clearPendingAttackTaps() {
+        val iterator = gestureQueue.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next().type == GestureType.TAP) iterator.remove()
+        }
+    }
+
     private fun dispatchNextGesture() {
         if (gestureRunning || gestureQueue.isEmpty()) return
         val next = gestureQueue.removeFirst()
