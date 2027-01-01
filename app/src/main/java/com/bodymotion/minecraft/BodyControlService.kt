@@ -12,6 +12,8 @@ class BodyControlService : AccessibilityService() {
 
     private val gestureQueue = ArrayDeque<QueuedGesture>()
     private var gestureRunning = false
+    @Volatile var lastGestureStatus: String = "Waiting for touch command"
+        private set
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -88,30 +90,24 @@ class BodyControlService : AccessibilityService() {
     }
 
     private fun enqueueGesture(type: GestureType, gesture: GestureDescription) {
-        // Replace an older pending drag of the same kind; never build up stale movement.
-        if (type != GestureType.TAP) {
+        if (type == GestureType.TAP) {
+            // Attack taps have priority over stale movement/look commands.
+            val pendingTaps = gestureQueue.filter { it.type == GestureType.TAP }
+            gestureQueue.clear()
+            gestureQueue.addAll(pendingTaps)
+            if (gestureQueue.size >= 4) gestureQueue.removeFirst()
+            gestureQueue.addLast(QueuedGesture(type, gesture))
+            lastGestureStatus = "Attack tap queued"
+        } else {
+            // Replace older pending movement/look commands with the newest one.
             val iterator = gestureQueue.iterator()
             while (iterator.hasNext()) {
                 if (iterator.next().type == type) iterator.remove()
             }
+            // Do not let continuous controls build up behind attack taps.
+            if (gestureQueue.size >= 4) return
+            gestureQueue.addLast(QueuedGesture(type, gesture))
         }
-
-        // Keep the queue bounded. Prefer dropping an old continuous command over a tap.
-        if (gestureQueue.size >= 4) {
-            val removable = gestureQueue.indexOfFirst { it.type != GestureType.TAP }
-            if (removable >= 0) {
-                val items = gestureQueue.toMutableList()
-                items.removeAt(removable)
-                gestureQueue.clear()
-                gestureQueue.addAll(items)
-            } else if (type == GestureType.TAP) {
-                return
-            } else {
-                return
-            }
-        }
-
-        gestureQueue.addLast(QueuedGesture(type, gesture))
         dispatchNextGesture()
     }
 
@@ -124,19 +120,23 @@ class BodyControlService : AccessibilityService() {
         if (gestureRunning || gestureQueue.isEmpty()) return
         val next = gestureQueue.removeFirst()
         gestureRunning = true
+        if (next.type == GestureType.TAP) lastGestureStatus = "Android is sending attack tap"
         val accepted = dispatchGesture(next.gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
+                if (next.type == GestureType.TAP) lastGestureStatus = "Attack tap completed"
                 gestureRunning = false
                 dispatchNextGesture()
             }
 
             override fun onCancelled(gestureDescription: GestureDescription?) {
+                if (next.type == GestureType.TAP) lastGestureStatus = "Attack tap cancelled"
                 gestureRunning = false
                 dispatchNextGesture()
             }
         }, null)
 
         if (!accepted) {
+            if (next.type == GestureType.TAP) lastGestureStatus = "Android rejected attack tap"
             gestureRunning = false
             dispatchNextGesture()
         }
