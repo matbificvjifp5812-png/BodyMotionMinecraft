@@ -100,6 +100,11 @@ class BodyControlService : AccessibilityService() {
         dispatchNextGesture()
     }
 
+    // Drop commands that have not started when the user pauses or tracking is lost.
+    fun clearPendingGestures() {
+        gestureQueue.clear()
+    }
+
     private fun dispatchNextGesture() {
         if (gestureRunning || gestureQueue.isEmpty()) return
         val next = gestureQueue.removeFirst()
