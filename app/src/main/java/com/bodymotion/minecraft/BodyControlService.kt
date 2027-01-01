@@ -73,8 +73,9 @@ class BodyControlService : AccessibilityService() {
 
     fun look(dx: Float, dy: Float) {
         val m = metrics()
-        val cx = m.widthPixels * 0.72f
-        val cy = m.heightPixels * 0.50f
+        val prefs = getSharedPreferences("body_controls", MODE_PRIVATE)
+        val cx = m.widthPixels * (prefs.getInt("look_x", 720) / 1000f)
+        val cy = m.heightPixels * (prefs.getInt("look_y", 500) / 1000f)
         val path = Path().apply {
             moveTo(cx, cy)
             lineTo(cx + m.widthPixels * dx.coerceIn(-0.12f, 0.12f),
