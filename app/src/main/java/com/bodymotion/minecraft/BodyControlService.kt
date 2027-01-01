@@ -91,13 +91,16 @@ class BodyControlService : AccessibilityService() {
 
     private fun enqueueGesture(type: GestureType, gesture: GestureDescription) {
         if (type == GestureType.TAP) {
-            // Attack taps have priority over stale movement/look commands.
-            val pendingTaps = gestureQueue.filter { it.type == GestureType.TAP }
-            gestureQueue.clear()
-            gestureQueue.addAll(pendingTaps)
-            if (gestureQueue.size >= 4) gestureQueue.removeFirst()
-            gestureQueue.addLast(QueuedGesture(type, gesture))
-            lastGestureStatus = "Attack tap queued"
+            // Keep at most one pending tap. Repeated pose frames must not create
+            // a backlog that continues attacking after the arm is lowered.
+            val iterator = gestureQueue.iterator()
+            while (iterator.hasNext()) {
+                if (iterator.next().type != GestureType.TAP) iterator.remove()
+            }
+            if (gestureQueue.none { it.type == GestureType.TAP }) {
+                gestureQueue.addLast(QueuedGesture(type, gesture))
+                lastGestureStatus = "Attack tap queued"
+            }
         } else {
             // Replace older pending movement/look commands with the newest one.
             val iterator = gestureQueue.iterator()
