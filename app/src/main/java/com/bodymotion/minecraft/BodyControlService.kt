@@ -41,11 +41,25 @@ class BodyControlService : AccessibilityService() {
         enqueueGesture(GestureType.TAP, gesture)
     }
 
+    fun tapControl(name: String) {
+        val defaults = when (name) {
+            "jump" -> 925 to 380
+            "attack" -> 820 to 610
+            "use" -> 820 to 740
+            "sneak" -> 730 to 840
+            else -> 925 to 380
+        }
+        val prefs = getSharedPreferences("body_controls", MODE_PRIVATE)
+        tapNormalized(prefs.getInt("${name}_x", defaults.first) / 1000f,
+            prefs.getInt("${name}_y", defaults.second) / 1000f)
+    }
+
     // Continuous controls keep only their newest pending movement to avoid stale drags.
     fun moveStick(dx: Float, dy: Float) {
         val m = metrics()
-        val cx = m.widthPixels * 0.17f
-        val cy = m.heightPixels * 0.81f
+        val prefs = getSharedPreferences("body_controls", MODE_PRIVATE)
+        val cx = m.widthPixels * (prefs.getInt("joystick_x", 170) / 1000f)
+        val cy = m.heightPixels * (prefs.getInt("joystick_y", 810) / 1000f)
         val path = Path().apply {
             moveTo(cx, cy)
             lineTo(cx + m.widthPixels * dx.coerceIn(-0.105f, 0.105f),
