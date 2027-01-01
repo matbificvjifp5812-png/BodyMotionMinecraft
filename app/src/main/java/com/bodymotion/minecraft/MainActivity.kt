@@ -314,7 +314,10 @@ class MainActivity : ComponentActivity() {
                                             lastActionText = "Right arm detected • enable Accessibility"
                                         }
                                         lastAttackAt = now
-                                    } else if (!rightRaised && leftRaised && now - lastAttackAt > 520L) {
+                                    } else if (!rightRaised) {
+                                        control?.clearPendingAttackTaps()
+                                    }
+                                    if (!rightRaised && leftRaised && now - lastAttackAt > 520L) {
                                         if (control != null) {
                                             control.tapControl("attack")
                                             lastActionText = "Left arm raised • attack"
