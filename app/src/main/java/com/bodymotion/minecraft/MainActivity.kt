@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
                                         ((leftWristX < rightWristX && landmarks[13].x() > landmarks[14].x()) ||
                                          (leftWristX > rightWristX && landmarks[13].x() < landmarks[14].x()))
                                     if (armsCrossed) {
+                                        control?.clearPendingGestures()
                                         lastActionText = "PAUSED - uncross arms to resume"
                                         status.text = "Emergency pause • no gesture commands sent"
                                         return@runOnUiThread
