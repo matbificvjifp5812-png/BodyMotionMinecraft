@@ -50,6 +50,8 @@ class MainActivity : ComponentActivity() {
     private var lastCrouchAt = 0L
     private var crouchActive = false
     private var neutralNoseX = Float.NaN
+    private var neutralNoseY = Float.NaN
+    private var lastVerticalLookAt = 0L
     private var lastActionText = ""
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -153,6 +155,7 @@ class MainActivity : ComponentActivity() {
                                     val shoulderX = (landmarks[11].x() + landmarks[12].x()) / 2f
                                     val hipX = (landmarks[23].x() + landmarks[24].x()) / 2f
                                     val noseX = landmarks[0].x()
+                                    val noseY = landmarks[0].y()
 
                                     // Step in place / lift either knee => walk forward with the left joystick.
                                     val leftKneeLift = landmarks[25].y() < landmarks[23].y() + 0.12f
@@ -178,6 +181,17 @@ class MainActivity : ComponentActivity() {
                                         lastActionText = "Turning"
                                     } else if (kotlin.math.abs(headTurn) < 0.035f) {
                                         neutralNoseX = neutralNoseX * 0.96f + noseX * 0.04f
+                                    }
+
+                                    // Nod/tilt head vertically to aim the camera up or down.
+                                    if (neutralNoseY.isNaN()) neutralNoseY = noseY
+                                    val headPitch = noseY - neutralNoseY
+                                    if (now - lastVerticalLookAt > 440L && kotlin.math.abs(headPitch) > 0.055f) {
+                                        control?.look(0f, (headPitch * 0.65f).coerceIn(-0.09f, 0.09f))
+                                        lastVerticalLookAt = now
+                                        lastActionText = "Aiming up / down"
+                                    } else if (kotlin.math.abs(headPitch) < 0.025f) {
+                                        neutralNoseY = neutralNoseY * 0.96f + noseY * 0.04f
                                     }
 
                                     // Both hands overhead is reserved as a swim/forward-propel gesture.
