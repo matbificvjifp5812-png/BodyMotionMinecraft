@@ -41,6 +41,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var preview: PreviewView
     private lateinit var overlay: PoseOverlay
     private lateinit var status: TextView
+    private lateinit var pauseButton: Button
+    private var controlsPaused = false
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
     private var landmarker: PoseLandmarker? = null
@@ -101,10 +103,20 @@ class MainActivity : ComponentActivity() {
             text = "Calibrate Minecraft buttons"
             setOnClickListener { showCalibrationMenu() }
         }
+        pauseButton = Button(this).apply {
+            text = "Pause body controls"
+            setOnClickListener {
+                controlsPaused = !controlsPaused
+                if (controlsPaused) BodyControlService.instance?.clearPendingGestures()
+                text = if (controlsPaused) "Resume body controls" else "Pause body controls"
+                status.text = if (controlsPaused) "Controls paused manually" else "Body controls resumed"
+            }
+        }
         panel.addView(status)
         panel.addView(pip)
         panel.addView(enableControl)
         panel.addView(calibrate)
+        panel.addView(pauseButton)
         val params = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)
         root.addView(panel, params)
         setContentView(root)
@@ -249,9 +261,16 @@ class MainActivity : ComponentActivity() {
                                         ((leftWristX < rightWristX && landmarks[13].x() > landmarks[14].x()) ||
                                          (leftWristX > rightWristX && landmarks[13].x() < landmarks[14].x()))
                                     if (armsCrossed) {
+                                        controlsPaused = true
                                         control?.clearPendingGestures()
+                                        pauseButton.text = "Resume body controls"
                                         lastActionText = "PAUSED - uncross arms to resume"
                                         status.text = "Emergency pause • no gesture commands sent"
+                                        return@runOnUiThread
+                                    }
+
+                                    if (controlsPaused) {
+                                        status.text = "Body controls paused • tap Resume body controls"
                                         return@runOnUiThread
                                     }
 
