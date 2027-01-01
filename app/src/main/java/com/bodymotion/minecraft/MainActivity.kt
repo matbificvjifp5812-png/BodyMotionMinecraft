@@ -296,8 +296,9 @@ class MainActivity : ComponentActivity() {
                                         neutralNoseY = neutralNoseY * 0.96f + noseY * 0.04f
                                     }
 
-                                    // Both hands overhead is reserved as a swim/forward-propel gesture.
-                                    // It takes priority over single-arm jump and mine gestures.
+                                    // Raise the right arm to repeatedly tap Minecraft's attack button.
+                                    // Each tap produces the normal arm-swing animation; lowering the arm
+                                    // stops sending taps. This is a touch-control approximation, not bone mirroring.
                                     val bothHandsOverhead = rightRaised && leftRaised
                                     if (bothHandsOverhead && now - lastMoveAt > 380L) {
                                         control?.moveStick(0f, -0.095f)
@@ -305,16 +306,22 @@ class MainActivity : ComponentActivity() {
                                         lastActionText = "Swim / move forward"
                                     }
 
-                                    // Single raised right hand => jump; single raised left hand => attack / mine.
-                                    if (!bothHandsOverhead && rightRaised && now - lastJumpAt > 850L) {
-                                        control?.tapControl("jump")
-                                        lastJumpAt = now
-                                        lastActionText = "Jump"
-                                    }
-                                    if (!bothHandsOverhead && leftRaised && now - lastAttackAt > 520L) {
-                                        control?.tapControl("attack")
+                                    if (rightRaised && now - lastAttackAt > 300L) {
+                                        if (control != null) {
+                                            control.tapControl("attack")
+                                            lastActionText = "Right arm raised • attack"
+                                        } else {
+                                            lastActionText = "Right arm detected • enable Accessibility"
+                                        }
                                         lastAttackAt = now
-                                        lastActionText = "Attack / mine"
+                                    } else if (!rightRaised && leftRaised && now - lastAttackAt > 520L) {
+                                        if (control != null) {
+                                            control.tapControl("attack")
+                                            lastActionText = "Left arm raised • attack"
+                                        } else {
+                                            lastActionText = "Left arm detected • enable Accessibility"
+                                        }
+                                        lastAttackAt = now
                                     }
 
                                     // Right hand lowered across the waist => place/use selected block or item.
