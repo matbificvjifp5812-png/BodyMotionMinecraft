@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity() {
     private var lastPlaceAt = 0L
     private var lastCrouchAt = 0L
     private var crouchActive = false
+    private var crouchInitialized = false
+    private var previousRightHandLowered: Boolean? = null
     private var neutralNoseX = Float.NaN
     private var neutralNoseY = Float.NaN
     private var lastVerticalLookAt = 0L
@@ -154,8 +156,24 @@ class MainActivity : ComponentActivity() {
                                     val ankleY = (landmarks[27].y() + landmarks[28].y()) / 2f
                                     val shoulderX = (landmarks[11].x() + landmarks[12].x()) / 2f
                                     val hipX = (landmarks[23].x() + landmarks[24].x()) / 2f
-                                    val noseX = landmarks[0].x()
-                                    val noseY = landmarks[0].y()
+                                    val shoulderY = (landmarks[11].y() + landmarks[12].y()) / 2f
+                                    // Measure head motion relative to the shoulders to reduce false turns from whole-body sway.
+                                    val noseX = landmarks[0].x() - shoulderX
+                                    val noseY = landmarks[0].y() - shoulderY
+
+                                    // Crossed wrists at chest height act as an emergency pause gesture.
+                                    val leftWristX = landmarks[15].x()
+                                    val rightWristX = landmarks[16].x()
+                                    val wristsAtChest = landmarks[15].y() > shoulderY && landmarks[15].y() < hipY &&
+                                        landmarks[16].y() > shoulderY && landmarks[16].y() < hipY
+                                    val armsCrossed = wristsAtChest &&
+                                        ((leftWristX < rightWristX && landmarks[13].x() > landmarks[14].x()) ||
+                                         (leftWristX > rightWristX && landmarks[13].x() < landmarks[14].x()))
+                                    if (armsCrossed) {
+                                        lastActionText = "PAUSED - uncross arms to resume"
+                                        status.text = "Emergency pause • no gesture commands sent"
+                                        return@runOnUiThread
+                                    }
 
                                     // Step in place / lift either knee => walk forward with the left joystick.
                                     val leftKneeLift = landmarks[25].y() < landmarks[23].y() + 0.12f
@@ -216,16 +234,27 @@ class MainActivity : ComponentActivity() {
                                     }
 
                                     // Right hand lowered across the waist => place/use selected block or item.
-                                    val rightHandLowered = landmarks[16].y() > landmarks[24].y() + 0.06f
-                                    if (rightHandLowered && now - lastPlaceAt > 850L) {
-                                        control?.tapNormalized(0.82f, 0.74f)
-                                        lastPlaceAt = now
-                                        lastActionText = "Place / use"
+                                    val rightHandLowered = landmarks[16].y() > hipY + 0.08f
+                                    // Place/use only on a deliberate high-to-low hand transition.
+                                    // Starting with the hand already down must never trigger an accidental placement.
+                                    val previousLowered = previousRightHandLowered
+                                    if (previousLowered == null) {
+                                        previousRightHandLowered = rightHandLowered
+                                    } else {
+                                        if (!previousLowered && rightHandLowered && now - lastPlaceAt > 850L) {
+                                            control?.tapNormalized(0.82f, 0.74f)
+                                            lastPlaceAt = now
+                                            lastActionText = "Place / use"
+                                        }
+                                        previousRightHandLowered = rightHandLowered
                                     }
 
-                                    // Toggle sneak only when entering or leaving a crouch; do not spam the toggle.
+                                    // Establish the initial crouch state without toggling sneak on app startup.
                                     val crouching = hipY > 0.53f && (kneeY - hipY) < 0.20f
-                                    if (crouching != crouchActive && now - lastCrouchAt > 450L) {
+                                    if (!crouchInitialized) {
+                                        crouchActive = crouching
+                                        crouchInitialized = true
+                                    } else if (crouching != crouchActive && now - lastCrouchAt > 450L) {
                                         control?.tapNormalized(0.73f, 0.84f)
                                         crouchActive = crouching
                                         lastCrouchAt = now
@@ -233,7 +262,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                     status.text = "Body control • $lastActionText • raise right=jump, left=mine";
                                 } else {
-                                    status.text = "Show your full body to the camera"
+                                    // Clear calibration and edge states when tracking is lost, so reacquisition is safe.
+                                    neutralNoseX = Float.NaN
+                                    neutralNoseY = Float.NaN
+                                    previousRightHandLowered = null
+                                    crouchInitialized = false
+                                    status.text = "Show your full body to the camera • controls paused"
                                 }
                             }
                         }
