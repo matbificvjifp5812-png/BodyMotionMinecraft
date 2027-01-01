@@ -1,0 +1,202 @@
+package com.bodymotion.minecraft
+
+import android.Manifest
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
+import com.google.mediapipe.framework.image.MediaImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
+import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var preview: PreviewView
+    private lateinit var overlay: PoseOverlay
+    private lateinit var status: TextView
+    private val cameraExecutor = Executors.newSingleThreadExecutor()
+    private val busy = AtomicBoolean(false)
+    private var landmarker: PoseLandmarker? = null
+
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startCamera() else status.text = "Camera permission is required."
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildUi()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startCamera()
+        } else {
+            permission.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun buildUi() {
+        val root = FrameLayout(this)
+        preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
+        overlay = PoseOverlay(this)
+        root.addView(preview, FrameLayout.LayoutParams(-1, -1))
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 14, 18, 14)
+            setBackgroundColor(0xB9000000.toInt())
+        }
+        status = TextView(this).apply {
+            text = "Starting offline pose tracking…"
+            setTextColor(Color.WHITE)
+            textSize = 14f
+        }
+        val pip = Button(this).apply {
+            text = "Float over Minecraft"
+            setOnClickListener { enterFloatingMode() }
+        }
+        panel.addView(status)
+        panel.addView(pip)
+        val params = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)
+        root.addView(panel, params)
+        setContentView(root)
+    }
+
+    private fun startCamera() {
+        try {
+            val base = BaseOptions.builder().setModelAssetPath("pose_landmarker_lite.task").build()
+            val options = PoseLandmarker.PoseLandmarkerOptions.builder()
+                .setBaseOptions(base)
+                .setRunningMode(RunningMode.VIDEO)
+                .setNumPoses(1)
+                .build()
+            landmarker = PoseLandmarker.createFromOptions(this, options)
+        } catch (e: Exception) {
+            status.text = "Pose model unavailable: ${e.message}"
+            return
+        }
+
+        val providerFuture = ProcessCameraProvider.getInstance(this)
+        providerFuture.addListener({
+            try {
+                val provider = providerFuture.get()
+                val cameraPreview = Preview.Builder().build().also {
+                    it.setSurfaceProvider(preview.surfaceProvider)
+                }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                analysis.setAnalyzer(cameraExecutor) { image ->
+                    if (!busy.compareAndSet(false, true)) {
+                        image.close()
+                        return@setAnalyzer
+                    }
+                    try {
+                        val mediaImage = image.image
+                        if (mediaImage != null) {
+                            val mpImage = MediaImageBuilder(mediaImage).build()
+                            val processing = ImageProcessingOptions.builder()
+                                .setRotationDegrees(image.imageInfo.rotationDegrees)
+                                .build()
+                            val result = landmarker?.detectForVideo(mpImage, processing, System.currentTimeMillis())
+                            if (result != null) runOnUiThread {
+                                overlay.setResult(result)
+                                status.text = if (result.landmarks().isNotEmpty()) "Body detected • Offline tracking active" else "Show your full body to the camera"
+                            }
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { status.text = "Tracking: ${e.message ?: "waiting"}" }
+                    } finally {
+                        image.close()
+                        busy.set(false)
+                    }
+                }
+                provider.unbindAll()
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, cameraPreview, analysis)
+            } catch (e: Exception) {
+                status.text = "Camera error: ${e.message}"
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun enterFloatingMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                enterPictureInPictureMode(
+                    PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()
+                )
+            } catch (_: Exception) {
+                status.text = "Floating mode is not available on this device."
+            }
+        } else {
+            status.text = "Picture-in-picture requires Android 8 or newer."
+        }
+    }
+
+    override fun onDestroy() {
+        landmarker?.close()
+        cameraExecutor.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+    }
+}
+
+private class PoseOverlay(context: android.content.Context) : View(context) {
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.GREEN; style = Paint.Style.FILL }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.CYAN
+        strokeWidth = 5f
+        style = Paint.Style.STROKE
+    }
+    @Volatile private var points: List<Pair<Float, Float>> = emptyList()
+    private val connections = listOf(
+        11 to 12, 11 to 13, 13 to 15, 12 to 14, 14 to 16,
+        11 to 23, 12 to 24, 23 to 24, 23 to 25, 25 to 27,
+        24 to 26, 26 to 28, 27 to 29, 29 to 31, 28 to 30, 30 to 32
+    )
+
+    fun setResult(result: PoseLandmarkerResult) {
+        val landmarks = result.landmarks().firstOrNull()
+        points = if (landmarks == null) emptyList() else landmarks.map { Pair(1f - it.x(), it.y()) }
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val snapshot = points
+        if (snapshot.isEmpty()) return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        for ((a, b) in connections) {
+            if (a < snapshot.size && b < snapshot.size) {
+                canvas.drawLine(snapshot[a].first * w, snapshot[a].second * h,
+                    snapshot[b].first * w, snapshot[b].second * h, line)
+            }
+        }
+        snapshot.forEach { canvas.drawCircle(it.first * w, it.second * h, 5f, dot) }
+    }
+}
