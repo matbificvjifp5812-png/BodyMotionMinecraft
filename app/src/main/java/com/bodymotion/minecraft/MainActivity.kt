@@ -5,6 +5,8 @@ import android.content.Intent
 import android.provider.Settings
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import android.app.AlertDialog
+import android.widget.SeekBar
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
 import android.graphics.Canvas
@@ -95,12 +97,88 @@ class MainActivity : ComponentActivity() {
             text = "Enable Minecraft touch control"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
+        val calibrate = Button(this).apply {
+            text = "Calibrate Minecraft buttons"
+            setOnClickListener { showCalibrationMenu() }
+        }
         panel.addView(status)
         panel.addView(pip)
         panel.addView(enableControl)
+        panel.addView(calibrate)
         val params = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)
         root.addView(panel, params)
         setContentView(root)
+    }
+
+
+    private fun showCalibrationMenu() {
+        val names = arrayOf("Jump button", "Attack / mine button", "Place / use button", "Sneak button", "Movement joystick")
+        val keys = arrayOf("jump", "attack", "use", "sneak", "joystick")
+        AlertDialog.Builder(this)
+            .setTitle("Minecraft HUD calibration")
+            .setItems(names) { _, which -> showCoordinateEditor(keys[which], names[which]) }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showCoordinateEditor(key: String, title: String) {
+        val defaults = when (key) {
+            "jump" -> 925 to 380
+            "attack" -> 820 to 610
+            "use" -> 820 to 740
+            "sneak" -> 730 to 840
+            else -> 170 to 810
+        }
+        val prefs = getSharedPreferences("body_controls", MODE_PRIVATE)
+        val xKey = "${key}_x"
+        val yKey = "${key}_y"
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 12, 28, 8)
+        }
+        val xLabel = TextView(this)
+        val xSlider = SeekBar(this).apply {
+            max = 950
+            progress = prefs.getInt(xKey, defaults.first)
+        }
+        val yLabel = TextView(this)
+        val ySlider = SeekBar(this).apply {
+            max = 950
+            progress = prefs.getInt(yKey, defaults.second)
+        }
+        fun refreshLabels() {
+            xLabel.text = "Horizontal position: ${xSlider.progress / 10.0}%"
+            yLabel.text = "Vertical position: ${ySlider.progress / 10.0}%"
+        }
+        xSlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = refreshLabels()
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+        ySlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = refreshLabels()
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+        refreshLabels()
+        content.addView(xLabel)
+        content.addView(xSlider)
+        content.addView(yLabel)
+        content.addView(ySlider)
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage("Set the touch point as a percentage of the full screen. Reopen Minecraft in the same screen orientation after saving.")
+            .setView(content)
+            .setPositiveButton("Save") { _, _ ->
+                prefs.edit().putInt(xKey, xSlider.progress).putInt(yKey, ySlider.progress).apply()
+                status.text = "$title position saved"
+            }
+            .setNeutralButton("Reset") { _, _ ->
+                prefs.edit().remove(xKey).remove(yKey).apply()
+                status.text = "$title reset to default"
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun startCamera() {
@@ -224,12 +302,12 @@ class MainActivity : ComponentActivity() {
 
                                     // Single raised right hand => jump; single raised left hand => attack / mine.
                                     if (!bothHandsOverhead && rightRaised && now - lastJumpAt > 850L) {
-                                        control?.tapNormalized(0.925f, 0.38f)
+                                        control?.tapControl("jump")
                                         lastJumpAt = now
                                         lastActionText = "Jump"
                                     }
                                     if (!bothHandsOverhead && leftRaised && now - lastAttackAt > 520L) {
-                                        control?.tapNormalized(0.82f, 0.61f)
+                                        control?.tapControl("attack")
                                         lastAttackAt = now
                                         lastActionText = "Attack / mine"
                                     }
@@ -243,7 +321,7 @@ class MainActivity : ComponentActivity() {
                                         previousRightHandLowered = rightHandLowered
                                     } else {
                                         if (!previousLowered && rightHandLowered && now - lastPlaceAt > 850L) {
-                                            control?.tapNormalized(0.82f, 0.74f)
+                                            control?.tapControl("use")
                                             lastPlaceAt = now
                                             lastActionText = "Place / use"
                                         }
@@ -256,7 +334,7 @@ class MainActivity : ComponentActivity() {
                                         crouchActive = crouching
                                         crouchInitialized = true
                                     } else if (crouching != crouchActive && now - lastCrouchAt > 450L) {
-                                        control?.tapNormalized(0.73f, 0.84f)
+                                        control?.tapControl("sneak")
                                         crouchActive = crouching
                                         lastCrouchAt = now
                                         lastActionText = if (crouching) "Sneak on" else "Sneak off"
