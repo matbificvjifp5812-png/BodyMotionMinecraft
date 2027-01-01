@@ -350,7 +350,9 @@ class MainActivity : ComponentActivity() {
                                     status.text = "Body control • $lastActionText • raise right=attack" +
                                         if (rightRaised && control != null) " • ${control.lastGestureStatus}" else ""
                                 } else {
-                                    // Clear calibration and edge states when tracking is lost, so reacquisition is safe.
+                                    // Tracking loss must stop queued input immediately; otherwise an old
+                                    // movement or tap can execute after the player leaves the camera view.
+                                    control?.clearPendingGestures()
                                     neutralNoseX = Float.NaN
                                     neutralNoseY = Float.NaN
                                     previousRightHandLowered = null
