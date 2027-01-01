@@ -112,8 +112,8 @@ class MainActivity : ComponentActivity() {
 
 
     private fun showCalibrationMenu() {
-        val names = arrayOf("Jump button", "Attack / mine button", "Place / use button", "Sneak button", "Movement joystick")
-        val keys = arrayOf("jump", "attack", "use", "sneak", "joystick")
+        val names = arrayOf("Jump button", "Attack / mine button", "Place / use button", "Sneak button", "Movement joystick", "Camera swipe area")
+        val keys = arrayOf("jump", "attack", "use", "sneak", "joystick", "look")
         AlertDialog.Builder(this)
             .setTitle("Minecraft HUD calibration")
             .setItems(names) { _, which -> showCoordinateEditor(keys[which], names[which]) }
@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
             "attack" -> 820 to 610
             "use" -> 820 to 740
             "sneak" -> 730 to 840
+            "look" -> 720 to 500
             else -> 170 to 810
         }
         val prefs = getSharedPreferences("body_controls", MODE_PRIVATE)
