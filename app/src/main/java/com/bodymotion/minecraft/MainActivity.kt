@@ -1,7 +1,7 @@
 package com.bodymotion.minecraft
 
 import android.Manifest
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
 import android.graphics.Canvas
@@ -32,7 +32,7 @@ import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private lateinit var preview: PreviewView
     private lateinit var overlay: PoseOverlay
     private lateinit var status: TextView
