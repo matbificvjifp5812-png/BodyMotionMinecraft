@@ -7,12 +7,20 @@ import android.util.DisplayMetrics
 import android.view.WindowManager
 
 class BodyControlService : AccessibilityService() {
+    private data class QueuedGesture(val type: GestureType, val gesture: GestureDescription)
+    private enum class GestureType { TAP, MOVE, LOOK }
+
+    private val gestureQueue = ArrayDeque<QueuedGesture>()
+    private var gestureRunning = false
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
     }
 
     override fun onDestroy() {
+        gestureQueue.clear()
+        gestureRunning = false
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -30,10 +38,10 @@ class BodyControlService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
             .build()
-        dispatchGesture(gesture, null, null)
+        enqueueGesture(GestureType.TAP, gesture)
     }
 
-    // Short joystick drag. The next pose frame renews the drag while the body keeps moving.
+    // Continuous controls keep only their newest pending movement to avoid stale drags.
     fun moveStick(dx: Float, dy: Float) {
         val m = metrics()
         val cx = m.widthPixels * 0.17f
@@ -46,7 +54,7 @@ class BodyControlService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 260L))
             .build()
-        dispatchGesture(gesture, null, null)
+        enqueueGesture(GestureType.MOVE, gesture)
     }
 
     fun look(dx: Float, dy: Float) {
@@ -61,7 +69,57 @@ class BodyControlService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 180L))
             .build()
-        dispatchGesture(gesture, null, null)
+        enqueueGesture(GestureType.LOOK, gesture)
+    }
+
+    private fun enqueueGesture(type: GestureType, gesture: GestureDescription) {
+        // Replace an older pending drag of the same kind; never build up stale movement.
+        if (type != GestureType.TAP) {
+            val iterator = gestureQueue.iterator()
+            while (iterator.hasNext()) {
+                if (iterator.next().type == type) iterator.remove()
+            }
+        }
+
+        // Keep the queue bounded. Prefer dropping an old continuous command over a tap.
+        if (gestureQueue.size >= 4) {
+            val removable = gestureQueue.indexOfFirst { it.type != GestureType.TAP }
+            if (removable >= 0) {
+                val items = gestureQueue.toMutableList()
+                items.removeAt(removable)
+                gestureQueue.clear()
+                gestureQueue.addAll(items)
+            } else if (type == GestureType.TAP) {
+                return
+            } else {
+                return
+            }
+        }
+
+        gestureQueue.addLast(QueuedGesture(type, gesture))
+        dispatchNextGesture()
+    }
+
+    private fun dispatchNextGesture() {
+        if (gestureRunning || gestureQueue.isEmpty()) return
+        val next = gestureQueue.removeFirst()
+        gestureRunning = true
+        val accepted = dispatchGesture(next.gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                gestureRunning = false
+                dispatchNextGesture()
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                gestureRunning = false
+                dispatchNextGesture()
+            }
+        }, null)
+
+        if (!accepted) {
+            gestureRunning = false
+            dispatchNextGesture()
+        }
     }
 
     override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) = Unit
