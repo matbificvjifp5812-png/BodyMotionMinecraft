@@ -44,6 +44,12 @@ class MainActivity : ComponentActivity() {
     private var landmarker: PoseLandmarker? = null
     private var lastJumpAt = 0L
     private var lastAttackAt = 0L
+    private var lastMoveAt = 0L
+    private var lastLookAt = 0L
+    private var lastPlaceAt = 0L
+    private var lastCrouchAt = 0L
+    private var neutralNoseX = Float.NaN
+    private var lastActionText = ""
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startCamera() else status.text = "Camera permission is required."
@@ -137,16 +143,69 @@ class MainActivity : ComponentActivity() {
                                     status.text = "Body detected • Offline tracking active" +
                                         if (BodyControlService.instance == null) " • Enable touch control in Accessibility" else " • Gesture control ready"
                                     val now = SystemClock.elapsedRealtime()
+                                    val control = BodyControlService.instance
                                     val leftRaised = landmarks[15].y() < landmarks[11].y() - 0.08f
                                     val rightRaised = landmarks[16].y() < landmarks[12].y() - 0.08f
-                                    if (rightRaised && now - lastJumpAt > 1400L) {
-                                        BodyControlService.instance?.tapNormalized(0.925f, 0.38f)
+                                    val hipY = (landmarks[23].y() + landmarks[24].y()) / 2f
+                                    val kneeY = (landmarks[25].y() + landmarks[26].y()) / 2f
+                                    val ankleY = (landmarks[27].y() + landmarks[28].y()) / 2f
+                                    val shoulderX = (landmarks[11].x() + landmarks[12].x()) / 2f
+                                    val hipX = (landmarks[23].x() + landmarks[24].x()) / 2f
+                                    val noseX = landmarks[0].x()
+
+                                    // Step in place / lift either knee => walk forward with the left joystick.
+                                    val stepping = (landmarks[25].y() < landmarks[23].y() - 0.08f) ||
+                                        (landmarks[26].y() < landmarks[24].y() - 0.08f) ||
+                                        (ankleY < kneeY + 0.12f)
+                                    // Leaning sideways steers left/right; a deeper lean gives a stronger stick offset.
+                                    val leanX = (shoulderX - hipX).coerceIn(-0.18f, 0.18f)
+                                    if (now - lastMoveAt > 360L && (stepping || kotlin.math.abs(leanX) > 0.055f)) {
+                                        val dx = (leanX * 0.55f).coerceIn(-0.09f, 0.09f)
+                                        val dy = if (stepping) -0.085f else 0.0f
+                                        control?.moveStick(dx, dy)
+                                        lastMoveAt = now
+                                        lastActionText = if (stepping) "Walking" else "Strafing"
+                                    }
+
+                                    // Turn the head to steer the view after a short neutral calibration.
+                                    if (neutralNoseX.isNaN()) neutralNoseX = noseX
+                                    val headTurn = noseX - neutralNoseX
+                                    if (now - lastLookAt > 420L && kotlin.math.abs(headTurn) > 0.075f) {
+                                        control?.look((-headTurn * 0.55f).coerceIn(-0.10f, 0.10f), 0f)
+                                        lastLookAt = now
+                                        lastActionText = "Turning"
+                                    } else if (kotlin.math.abs(headTurn) < 0.035f) {
+                                        neutralNoseX = neutralNoseX * 0.96f + noseX * 0.04f
+                                    }
+
+                                    // Right hand raised => jump. Left hand raised => attack / mine.
+                                    if (rightRaised && now - lastJumpAt > 850L) {
+                                        control?.tapNormalized(0.925f, 0.38f)
                                         lastJumpAt = now
+                                        lastActionText = "Jump"
                                     }
-                                    if (leftRaised && now - lastAttackAt > 1400L) {
-                                        BodyControlService.instance?.tapNormalized(0.82f, 0.61f)
+                                    if (leftRaised && now - lastAttackAt > 520L) {
+                                        control?.tapNormalized(0.82f, 0.61f)
                                         lastAttackAt = now
+                                        lastActionText = "Attack / mine"
                                     }
+
+                                    // Right hand lowered across the waist => place/use selected block or item.
+                                    val rightHandLowered = landmarks[16].y() > landmarks[24].y() + 0.06f
+                                    if (rightHandLowered && now - lastPlaceAt > 850L) {
+                                        control?.tapNormalized(0.82f, 0.74f)
+                                        lastPlaceAt = now
+                                        lastActionText = "Place / use"
+                                    }
+
+                                    // Bend knees / lower hips => toggle sneak with the crouch control.
+                                    val crouching = hipY > 0.53f && (kneeY - hipY) < 0.20f
+                                    if (crouching && now - lastCrouchAt > 1200L) {
+                                        control?.tapNormalized(0.73f, 0.84f)
+                                        lastCrouchAt = now
+                                        lastActionText = "Sneak"
+                                    }
+                                    status.text = "Body control • $lastActionText • raise right=jump, left=mine";
                                 } else {
                                     status.text = "Show your full body to the camera"
                                 }
